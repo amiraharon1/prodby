@@ -6,6 +6,7 @@
  * copy credits, and copy, share or update the stems link. Everything else is edited on the Mac. */
 'use strict';
 {
+const APP_VERSION = 'PROD BY 1.1.0 (3)';
 const CONFIG = {
   appKey: 'myf5a8dyvwchhz7', // the Dropbox App key of the "PROD BY" app
   libraryPath: '/library.json',
@@ -554,9 +555,13 @@ function renderLogin(manual) {
   $('app').innerHTML = '<div class="login"><img src="icons/icon-512.png" alt=""><h1 dir="ltr">PROD BY</h1>' +
     '<p>השירים בהפקה מהמק, באייפון. מתחברים פעם אחת ל-Dropbox.</p>' +
     (STANDALONE ? '<p style="text-align:right;line-height:1.7">1. לחץ ״התחבר ל-Dropbox״ ואשר.<br>2. Dropbox יציג קוד: העתק אותו.<br>3. סגור את החלון של Dropbox והדבק את הקוד כאן.</p>' : '') +
-    '<a class="btn primary" id="loginBtn" style="text-decoration:none" href="#" ' + (manual ? 'target="_blank" rel="noopener"' : '') + '>התחבר ל-Dropbox</a>' +
+    // From the home-screen icon the link opens in the same window: iOS shows Dropbox in a
+    // sheet over the app, with "Done" to come back. In Safari it opens a new tab.
+    '<a class="btn primary" id="loginBtn" style="text-decoration:none" href="#" ' + (manual && !STANDALONE ? 'target="_blank" rel="noopener"' : '') + '>התחבר ל-Dropbox</a>' +
     (manual ? (STANDALONE ? '' : '<p style="margin-top:8px">אשר ב-Dropbox, העתק את הקוד שמופיע שם והדבק כאן:</p>') + '<input class="field" id="codeIn" type="text" placeholder="הקוד מ-Dropbox" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn plain" id="codeBtn" style="margin-top:0;max-width:320px">המשך</button>'
       : '<a class="link" id="manualBtn" href="#" target="_blank" rel="noopener">ההתחברות לא חוזרת לאפליקציה? התחברות עם קוד</a>') +
+    (manual ? '<button class="link" id="copyLoginBtn">הכפתור לא נפתח? העתק את קישור ההתחברות והדבק ב-Safari</button>' : '') +
+    '<p style="font-size:11px;color:var(--faint)">' + APP_VERSION + (STANDALONE ? ' · מסך הבית' : ' · Safari') + '</p>' +
     '</div>';
   if (!CONFIG.appKey) { toast('חסר מפתח Dropbox בקובץ app.js'); return; }
   prepareLogin().then((links) => {
@@ -564,6 +569,10 @@ function renderLogin(manual) {
     if ($('manualBtn')) $('manualBtn').href = links.code;
   });
   $('loginBtn').onclick = (e) => { if ($('loginBtn').getAttribute('href') === '#') { e.preventDefault(); toast('רגע, מכין את ההתחברות…'); } };
+  if ($('copyLoginBtn')) $('copyLoginBtn').onclick = async () => {
+    const links = await prepareLogin();
+    copyText(links.code, 'הקישור הועתק. הדבק אותו ב-Safari, אשר, והעתק לכאן את הקוד.');
+  };
   if ($('manualBtn')) $('manualBtn').onclick = (e) => {
     if ($('manualBtn').getAttribute('href') === '#') { e.preventDefault(); return; }
     setTimeout(() => renderLogin(true), 300); // show the code field while Dropbox opens
