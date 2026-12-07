@@ -6,15 +6,12 @@
  * copy credits, and copy, share or update the stems link. Everything else is edited on the Mac. */
 'use strict';
 {
-const APP_VERSION = 'PROD BY 1.1.0 (4)';
+const APP_VERSION = 'PROD BY 1.1.0 (5)';
 const CONFIG = {
   appKey: 'myf5a8dyvwchhz7', // the Dropbox App key of the "PROD BY" app
   libraryPath: '/library.json',
 };
 const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
-// Opened from the home-screen icon: Dropbox opens in a separate browser whose storage
-// isn't the app's, so the app signs in with a code the person pastes back instead.
-const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -557,38 +554,16 @@ function renderSong(s) {
     body + '<div class="syncline" id="syncline"></div>';
 }
 
-function renderLogin(manual) {
-  if (STANDALONE) manual = true;
+function renderLogin() {
+  // Same as Demo God: Dropbox opens in the same window and comes back to the app by itself.
   $('app').innerHTML = '<div class="login"><img src="icons/icon-512.png" alt=""><h1 dir="ltr">PROD BY</h1>' +
     '<p>השירים בהפקה מהמק, באייפון. מתחברים פעם אחת ל-Dropbox.</p>' +
-    (STANDALONE ? '<p style="text-align:right;line-height:1.7">1. לחץ ״התחבר ל-Dropbox״ ואשר.<br>2. Dropbox יציג קוד: העתק אותו.<br>3. סגור את החלון של Dropbox והדבק את הקוד כאן.</p>' : '') +
-    // From the home-screen icon the link opens in the same window: iOS shows Dropbox in a
-    // sheet over the app, with "Done" to come back. In Safari it opens a new tab.
-    '<a class="btn primary" id="loginBtn" style="text-decoration:none" href="#" ' + (manual && !STANDALONE ? 'target="_blank" rel="noopener"' : '') + '>התחבר ל-Dropbox</a>' +
-    (manual ? (STANDALONE ? '' : '<p style="margin-top:8px">אשר ב-Dropbox, העתק את הקוד שמופיע שם והדבק כאן:</p>') + '<input class="field" id="codeIn" type="text" placeholder="הקוד מ-Dropbox" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn plain" id="codeBtn" style="margin-top:0;max-width:320px">המשך</button>'
-      : '<a class="link" id="manualBtn" href="#" target="_blank" rel="noopener">ההתחברות לא חוזרת לאפליקציה? התחברות עם קוד</a>') +
-    (manual ? '<button class="link" id="copyLoginBtn">הכפתור לא נפתח? העתק את קישור ההתחברות והדבק ב-Safari</button>' : '') +
-    '<p style="font-size:11px;color:var(--faint)">' + APP_VERSION + (STANDALONE ? ' · מסך הבית' : ' · Safari') + '</p>' +
+    '<a class="btn primary" id="loginBtn" style="text-decoration:none" href="#">התחבר ל-Dropbox</a>' +
+    '<p style="font-size:11px;color:var(--faint)">' + APP_VERSION + '</p>' +
     '</div>';
   if (!CONFIG.appKey) { toast('חסר מפתח Dropbox בקובץ app.js'); return; }
-  prepareLogin().then((links) => {
-    if ($('loginBtn')) $('loginBtn').href = manual ? links.code : links.redirect;
-    if ($('manualBtn')) $('manualBtn').href = links.code;
-  });
+  prepareLogin().then((links) => { if ($('loginBtn')) $('loginBtn').href = links.redirect; });
   $('loginBtn').onclick = (e) => { if ($('loginBtn').getAttribute('href') === '#') { e.preventDefault(); toast('רגע, מכין את ההתחברות…'); } };
-  if ($('copyLoginBtn')) $('copyLoginBtn').onclick = async () => {
-    const links = await prepareLogin();
-    copyText(links.code, 'הקישור הועתק. הדבק אותו ב-Safari, אשר, והעתק לכאן את הקוד.');
-  };
-  if ($('manualBtn')) $('manualBtn').onclick = (e) => {
-    if ($('manualBtn').getAttribute('href') === '#') { e.preventDefault(); return; }
-    setTimeout(() => renderLogin(true), 300); // show the code field while Dropbox opens
-  };
-  if ($('codeBtn')) $('codeBtn').onclick = async () => {
-    if (!$('codeIn').value.trim()) { $('codeIn').focus(); toast('הדבק את הקוד מ-Dropbox'); return; }
-    if (!ls.get('pb_verifier')) { toast('לחץ קודם על ״התחבר ל-Dropbox״'); return; }
-    try { await exchangeCode($('codeIn').value, true); history.replaceState(null, '', REDIRECT); boot(); } catch (e) { toast('הקוד לא התקבל. נסה שוב.'); console.log(e); }
-  };
 }
 
 const NOLIB = 'עוד אין ספרייה ב-Dropbox. ב-PROD BY במק: הגדרות › אייפון (Dropbox).';
@@ -603,7 +578,7 @@ function renderSyncLine() {
 function route() { const m = location.hash.match(/^#s-([0-9A-Fa-f-]+)$/); return m ? m[1].toUpperCase() : null; }
 
 function render() {
-  if (!auth.refresh) { renderLogin(false); return; }
+  if (!auth.refresh) { renderLogin(); return; }
   if (!lib) {
     $('app').innerHTML = '<div class="login"><img src="icons/icon-512.png" alt=""><div class="spin"></div><p id="syncline"></p></div>';
     renderSyncLine();
