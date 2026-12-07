@@ -6,7 +6,7 @@
  * copy credits, and copy, share or update the stems link. Everything else is edited on the Mac. */
 'use strict';
 {
-const APP_VERSION = 'PROD BY 1.1.0 (3)';
+const APP_VERSION = 'PROD BY 1.1.0 (4)';
 const CONFIG = {
   appKey: 'myf5a8dyvwchhz7', // the Dropbox App key of the "PROD BY" app
   libraryPath: '/library.json',
@@ -197,8 +197,13 @@ function b64url(bytes) { let s = ''; bytes.forEach((b) => { s += String.fromChar
 let loginLinks = null;
 async function prepareLogin() {
   if (loginLinks) return loginLinks;
-  const a = new Uint8Array(48); crypto.getRandomValues(a);
-  const verifier = b64url(a); ls.set('pb_verifier', verifier);
+  // Keep the same verifier until a login succeeds: coming back from Dropbox reloads the
+  // app, and a new verifier would make the code Dropbox showed useless.
+  let verifier = ls.get('pb_verifier');
+  if (!verifier) {
+    const a = new Uint8Array(48); crypto.getRandomValues(a);
+    verifier = b64url(a); ls.set('pb_verifier', verifier);
+  }
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   const base = { client_id: CONFIG.appKey, response_type: 'code', code_challenge: b64url(new Uint8Array(digest)), code_challenge_method: 'S256', token_access_type: 'offline' };
   const withCode = new URLSearchParams(base);
@@ -221,6 +226,8 @@ async function exchangeCode(code, manual) {
   const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body });
   if (!r.ok) throw new Error('login ' + r.status + ' ' + (await r.text().catch(() => '')));
   saveTokens(await r.json());
+  ls.del('pb_verifier');
+  loginLinks = null;
 }
 async function token() {
   if (auth.access && Date.now() < auth.exp) return auth.access;
