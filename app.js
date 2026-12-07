@@ -191,15 +191,22 @@ let auth = (() => { try { return JSON.parse(ls.get('pb_auth') || 'null') || {}; 
 class AuthError extends Error {}
 
 function b64url(bytes) { let s = ''; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-async function startLogin(manual) {
-  if (!CONFIG.appKey) { toast('חסר מפתח Dropbox בקובץ app.js'); return; }
+// The login links are prepared ahead of time: iOS (above all from the home-screen icon)
+// only opens a new window straight from a tap, not after waiting for something.
+let loginLinks = null;
+async function prepareLogin() {
+  if (loginLinks) return loginLinks;
   const a = new Uint8Array(48); crypto.getRandomValues(a);
   const verifier = b64url(a); ls.set('pb_verifier', verifier);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  const p = new URLSearchParams({ client_id: CONFIG.appKey, response_type: 'code', code_challenge: b64url(new Uint8Array(digest)), code_challenge_method: 'S256', token_access_type: 'offline' });
-  if (!manual) p.set('redirect_uri', REDIRECT);
-  const url = 'https://www.dropbox.com/oauth2/authorize?' + p.toString();
-  if (manual) { window.open(url, '_blank'); if (!STANDALONE) renderLogin(true); } else { location.href = url; }
+  const base = { client_id: CONFIG.appKey, response_type: 'code', code_challenge: b64url(new Uint8Array(digest)), code_challenge_method: 'S256', token_access_type: 'offline' };
+  const withCode = new URLSearchParams(base);
+  const withRedirect = new URLSearchParams({ ...base, redirect_uri: REDIRECT });
+  loginLinks = {
+    code: 'https://www.dropbox.com/oauth2/authorize?' + withCode.toString(),
+    redirect: 'https://www.dropbox.com/oauth2/authorize?' + withRedirect.toString(),
+  };
+  return loginLinks;
 }
 function saveTokens(j) {
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
@@ -547,12 +554,20 @@ function renderLogin(manual) {
   $('app').innerHTML = '<div class="login"><img src="icons/icon-512.png" alt=""><h1 dir="ltr">PROD BY</h1>' +
     '<p>השירים בהפקה מהמק, באייפון. מתחברים פעם אחת ל-Dropbox.</p>' +
     (STANDALONE ? '<p style="text-align:right;line-height:1.7">1. לחץ ״התחבר ל-Dropbox״ ואשר.<br>2. Dropbox יציג קוד: העתק אותו.<br>3. סגור את החלון של Dropbox והדבק את הקוד כאן.</p>' : '') +
-    '<button class="btn primary" id="loginBtn">התחבר ל-Dropbox</button>' +
+    '<a class="btn primary" id="loginBtn" style="text-decoration:none" href="#" ' + (manual ? 'target="_blank" rel="noopener"' : '') + '>התחבר ל-Dropbox</a>' +
     (manual ? (STANDALONE ? '' : '<p style="margin-top:8px">אשר ב-Dropbox, העתק את הקוד שמופיע שם והדבק כאן:</p>') + '<input class="field" id="codeIn" type="text" placeholder="הקוד מ-Dropbox" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn plain" id="codeBtn" style="margin-top:0;max-width:320px">המשך</button>'
-      : '<button class="link" id="manualBtn">ההתחברות לא חוזרת לאפליקציה? התחברות עם קוד</button>') +
+      : '<a class="link" id="manualBtn" href="#" target="_blank" rel="noopener">ההתחברות לא חוזרת לאפליקציה? התחברות עם קוד</a>') +
     '</div>';
-  $('loginBtn').onclick = () => startLogin(STANDALONE);
-  if ($('manualBtn')) $('manualBtn').onclick = () => startLogin(true);
+  if (!CONFIG.appKey) { toast('חסר מפתח Dropbox בקובץ app.js'); return; }
+  prepareLogin().then((links) => {
+    if ($('loginBtn')) $('loginBtn').href = manual ? links.code : links.redirect;
+    if ($('manualBtn')) $('manualBtn').href = links.code;
+  });
+  $('loginBtn').onclick = (e) => { if ($('loginBtn').getAttribute('href') === '#') { e.preventDefault(); toast('רגע, מכין את ההתחברות…'); } };
+  if ($('manualBtn')) $('manualBtn').onclick = (e) => {
+    if ($('manualBtn').getAttribute('href') === '#') { e.preventDefault(); return; }
+    setTimeout(() => renderLogin(true), 300); // show the code field while Dropbox opens
+  };
   if ($('codeBtn')) $('codeBtn').onclick = async () => {
     if (!$('codeIn').value.trim()) { $('codeIn').focus(); toast('הדבק את הקוד מ-Dropbox'); return; }
     if (!ls.get('pb_verifier')) { toast('לחץ קודם על ״התחבר ל-Dropbox״'); return; }
